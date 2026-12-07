@@ -1,10 +1,10 @@
 // ==UserScript==
  // @name         Tự động phát hiện vi phạm đặt cược v5.0
  // @namespace    local-highlight
- // @version      5.1
+ // @version      5.2
  // @updateURL    https://raw.githubusercontent.com/daimeng3688/bet-checker/main/bet-checker.user.js
  // @downloadURL  https://raw.githubusercontent.com/daimeng3688/bet-checker/main/bet-checker.user.js
- // @description  Phát hiện 大小单双、八码投注、十码投注、和值、点数 và cảnh báo xác nhận
+ // @description  Phát hiện 大小单双、八码投注、十码投注、和值、点数、特码 và cảnh báo xác nhận
  // @match        *://htyl818hdbc001.com/*
  // @match        *://jxyl666888999.com/*
  // @match        *://hrmnmddf92a.mz16.cc/*
@@ -191,6 +191,7 @@
 
         const normalGroups = new Map();
         const sumGroups = new Map();
+        const specialGroups = new Map();
         const raceGroups = new Map();
         const positionOpposition = new Map();
         const reviews = new Map();
@@ -256,7 +257,7 @@
                 const gameText = cells[3].innerText.trim();
 
                 const match = gameText.match(
-                    /^([^\n]+)\s*\n\s*(\d{10,})/
+                    /^([^\n]+)\s*\n\s*(\d{7,})/
                 );
 
                 if (!match) return;
@@ -264,6 +265,7 @@
                 const game = match[1].trim();
 
                 const period = match[2];
+                if (period.length < 10 && !game.includes("六合彩")) return;
 
                 const play = cells[4].innerText
                     .replace(/\s+/g, '')
@@ -293,6 +295,7 @@
                 ]);
 
                 addGroup(normalGroups, normalKey, item);
+                if (game.includes("六合彩") && play === "特码") addGroup(specialGroups, normalKey, item);
 
                 // Các quy tắc về làn chỉ dành cho
                 // 168幸运飞艇
@@ -611,6 +614,11 @@
         sumGroups.forEach(items => {
             const nums = new Set(items.flatMap(x=>(x.bet.match(/\d+/g)||[]).map(Number)));
             if (nums.size > (IS_JXYL ? 10 : 11)) items.filter(x=>/\d/.test(x.bet)).forEach(x=>markViolation(x,x.play.includes('点数') ? '点数超码投注' : '和值超码投注'));
+        });
+        specialGroups.forEach(items => {
+            const codes = item => (item.bet.match(/\d+/g) || []).map(Number).filter(n => n >= 1 && n <= 49);
+            const nums = new Set(items.flatMap(codes));
+            if (nums.size > 32) items.filter(x => codes(x).length).forEach(x => markViolation(x, '特码超码投注'));
         });
         raceGroups.forEach(items => {
             const lanes = Array.from({length:10},()=>new Set());
