@@ -1,8 +1,10 @@
 // ==UserScript==
  // @name         Tự động phát hiện vi phạm đặt cược v5.0
  // @namespace    local-highlight
- // @version      5.0
- // @description  Phát hiện 大小单双、八码投注、十码投注、和值 và cảnh báo xác nhận
+ // @version      5.1
+ // @updateURL    https://raw.githubusercontent.com/daimeng3688/bet-checker/main/bet-checker.user.js
+ // @downloadURL  https://raw.githubusercontent.com/daimeng3688/bet-checker/main/bet-checker.user.js
+ // @description  Phát hiện 大小单双、八码投注、十码投注、和值、点数 và cảnh báo xác nhận
  // @match        *://htyl818hdbc001.com/*
  // @match        *://jxyl666888999.com/*
  // @match        *://hrmnmddf92a.mz16.cc/*
@@ -295,7 +297,7 @@
                 // Các quy tắc về làn chỉ dành cho
                 // 168幸运飞艇
 
-                if (play.includes('和值')) addGroup(sumGroups, normalKey, item);
+                if (play.includes('和值') || play.includes('点数')) addGroup(sumGroups, normalKey, item);
                 const isRace = IS_JXYL && RACE_GAMES.has(game);
                 if (game !== TARGET_GAME && !isRace) return;
 
@@ -608,7 +610,7 @@
         });
         sumGroups.forEach(items => {
             const nums = new Set(items.flatMap(x=>(x.bet.match(/\d+/g)||[]).map(Number)));
-            if (nums.size > (IS_JXYL ? 10 : 11)) items.filter(x=>/\d/.test(x.bet)).forEach(x=>markViolation(x,'和值超码投注'));
+            if (nums.size > (IS_JXYL ? 10 : 11)) items.filter(x=>/\d/.test(x.bet)).forEach(x=>markViolation(x,x.play.includes('点数') ? '点数超码投注' : '和值超码投注'));
         });
         raceGroups.forEach(items => {
             const lanes = Array.from({length:10},()=>new Set());
