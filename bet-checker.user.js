@@ -1,7 +1,7 @@
 // ==UserScript==
- // @name         Tự động phát hiện vi phạm đặt cược v5.3
+ // @name         Tự động phát hiện vi phạm đặt cược v5.4
  // @namespace    local-highlight
- // @version      5.3
+ // @version      5.4
  // @updateURL    https://raw.githubusercontent.com/daimeng3688/bet-checker/main/bet-checker.user.js
  // @downloadURL  https://raw.githubusercontent.com/daimeng3688/bet-checker/main/bet-checker.user.js
  // @description  Phát hiện 大小单双、八码投注、十码投注、和值、点数、特码 và cảnh báo xác nhận
@@ -665,7 +665,7 @@
                 else if (exact(8)>0) allReview('八码投注');
                 if (active>=9) allRed('九车道及以上投注');
                 else if (active===8) allReview('八车道投注');
-                const limits = [7,6,5,4,3,3,2];
+                const limits = [7,6,5,4,3,2,1];
                 for(let k=2;k<=7;k++) if(exact(k)>limits[k-1]) allRed('多车道超码投注');
                 if (['7,7,6','7,7,5','7,6,6,6'].includes(shape)) allRed('多车道超码投注');
                 if (['5,4,3,2','7,6,5,4,3,2,1'].includes(shape)) allReview('多车道投注');
