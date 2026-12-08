@@ -1,7 +1,7 @@
 // ==UserScript==
- // @name         Tự động phát hiện vi phạm đặt cược v5.0
+ // @name         Tự động phát hiện vi phạm đặt cược v5.3
  // @namespace    local-highlight
- // @version      5.2
+ // @version      5.3
  // @updateURL    https://raw.githubusercontent.com/daimeng3688/bet-checker/main/bet-checker.user.js
  // @downloadURL  https://raw.githubusercontent.com/daimeng3688/bet-checker/main/bet-checker.user.js
  // @description  Phát hiện 大小单双、八码投注、十码投注、和值、点数、特码 và cảnh báo xác nhận
@@ -23,17 +23,17 @@
     const IS_JXYL =
         location.hostname === 'jxyl666888999.com';
 
-    const TARGET_GAME = '168幸运飞艇';
-    const RACE_GAMES = new Set(['一分赛车','极速赛车','新IG一分赛车','新IG三分赛车','香港极速赛车','新IG极速赛车','90秒赛车','三分赛车','幸运赛车','新IG五分赛车','五分赛车','十分赛车','二分赛车']);
+    const STRICT_GAMES = new Set(['168幸运飞艇','澳洲幸运10','澳洲幸运5','北京赛车']);
+    const isPosition = play => play === '定位胆';
     const EXPAND = {大:[6,7,8,9,10], 小:[1,2,3,4,5], 单:[1,3,5,7,9], 双:[2,4,6,8,10]};
     function expanded(text, enable) {
         const nums = new Set(extractNumbers(text));
         if (enable) for (const ch of text) for (const n of EXPAND[ch] || []) nums.add(String(n).padStart(2,'0'));
         return [...nums];
     }
-    function positionParts(bet) {
+    function positionParts(bet, game) {
         const parts = bet.split('|');
-        return parts.length === 10 ? parts : [];
+        return parts.length === 10 || (game === "澳洲幸运5" && parts.length === 5) ? parts : [];
     }
 
     const LANE_NAMES = [
@@ -142,15 +142,15 @@
 
     // Phân tích cách chơi 定位胆
 
-    function parsePositionBet(bet, enable = false) {
+    function parsePositionBet(bet, enable = false, game) {
 
-        const parts = bet.split('|');
+        const parts = positionParts(bet, game);
 
         const result = new Map();
 
         // 9 dấu phân cách tạo thành 10 làn
 
-        if (parts.length !== 10) {
+        if (!parts.length) {
             return result;
         }
 
@@ -301,8 +301,7 @@
                 // 168幸运飞艇
 
                 if (play.includes('和值') || play.includes('点数')) addGroup(sumGroups, normalKey, item);
-                const isRace = IS_JXYL && RACE_GAMES.has(game);
-                if (game !== TARGET_GAME && !isRace) return;
+                const isRace = !IS_JXYL || !STRICT_GAMES.has(game);
 
                 const gameKey = JSON.stringify([
                     account,
@@ -312,12 +311,12 @@
 
                 // Cách chơi 定位胆
 
-                if (play === '定位胆' || play === '定位胆') {
-                    item.parts = positionParts(bet);
+                if (isPosition(play)) {
+                    item.parts = positionParts(bet, game);
                     item.parts.forEach((part,i) => {
                         if (/[大小单双]/.test(part)) addGroup(positionOpposition, JSON.stringify([gameKey,i]), {item, part});
                     });
-                    item.positions = parsePositionBet(bet, IS_JXYL);
+                    item.positions = parsePositionBet(bet, true, game);
 
                     if (item.positions.size > 0) {
                         addGroup(
@@ -336,7 +335,7 @@
 
                 if (lane === null) return;
 
-                const numbers = expanded(bet, IS_JXYL);
+                const numbers = expanded(bet, true);
 
                 if (numbers.length === 0) return;
 
@@ -354,7 +353,7 @@
 
         normalGroups.forEach(items => {
             // Với 定位胆 của các trò đua xe, đối đánh phải cùng làn.
-            if (['定位胆','定位胆'].includes(items[0].play) && (items[0].game === TARGET_GAME || (IS_JXYL && RACE_GAMES.has(items[0].game)))) return;
+            if (isPosition(items[0].play) && items.every(x => x.parts && x.parts.length)) return;
 
             const hasBig = items.some(
                 x => x.bet.includes('大')
@@ -637,22 +636,42 @@
             const common = [...lanes[0]].filter(n=>lanes.every(l=>l.has(n)));
             const allRed = reason=>items.forEach(x=>markViolation(x,reason));
             const allReview = reason=>items.forEach(x=>markReview(x,reason));
-            counts.forEach((n,i)=>{if(n===10) for(const [item,parts] of contributions) if(parts.has(i+1)) markViolation(item,'单车道十码投注');});
-            if(common.length) for(const [item,parts] of contributions) if([...parts.values()].some(ns=>ns.some(n=>common.includes(n)))) markViolation(item,'十码投注');
-            if(symbols.size>7) allReview('大小单双多车道，请确认');
-            // Các nhóm nhiều mã: cảnh báo, không tự kết luận vi phạm.
-            // Giữ các mẫu hợp lệ đã xác nhận, kể cả 9-0-9-0-9.
-            const shape = counts.join(',');
-            const isolatedNine = counts.filter(n=>n===9).length===3 && active===3 && counts.every((n,i)=>n!==9||i===0||counts[i-1]!==9);
-            const pureSymbols = items.every(x=>! /\d/.test(x.bet));
-            if (!isolatedNine && !(pureSymbols && symbols.size<=7) && (counts.filter(n=>n===9).length>=3 || (active>=4 && counts.filter(n=>n>=5).length>=4 && (counts.some(n=>n===9)||active>=5)))) allReview('多车道投注，请确认');
-            if(active===10 && !common.length) {
-                if(counts.every(n=>n===1)) {
-                    const freq = new Map();
-                    lanes.forEach(l=>{const n=[...l][0];freq.set(n,(freq.get(n)||0)+1);});
-                    const f=[...freq.values()].sort((a,b)=>b-a);
-                    if(f[0]===9 || f.length===10 || (f[0]===8 && f.length===3)) allReview('十车道投注，请确认');
-                } else allReview('十车道投注，请确认');
+            if (IS_JXYL) {
+                const limits = [9,8,8,8,7,7,6,4,2,0];
+                if (common.length) allRed('十码投注');
+                for (let k=1;k<=10;k++) {
+                    if (counts.filter(n=>n>=k).length <= limits[k-1]) continue;
+                    if (k===10) allRed('单车道十码投注');
+                    else if (k===9) allRed('三车道九码及以上');
+                    else allReview('多车道超码投注');
+                }
+                if (symbols.size>7) allReview('大小单双多车道');
+            } else {
+                // HTYL / HRMN: các mức đếm riêng; mẫu hỗn hợp đã xác nhận.
+                const raw = Array.from({length:10},()=>new Set());
+                for (const item of items) {
+                    for (const [lane] of contributions.get(item)) {
+                        const text = item.parts ? item.parts[lane-1] : item.bet;
+                        extractNumbers(text).forEach(n=>raw[lane-1].add(n));
+                    }
+                }
+                const numeric = raw.map(x=>x.size);
+                const shape = counts.filter(Boolean).sort((a,b)=>b-a).join(',');
+                const exact = k=>counts.filter(n=>n===k).length;
+                if (symbols.size>=4) allRed('大小单双四车道及以上');
+                if (symbols.size===3 && numeric.some((n,i)=>!symbols.has(i+1)&&n>=5)) allRed('多车道超码投注');
+                if (counts.some(n=>n>=9)) allRed('单车道九码及以上');
+                if (exact(8)>=3) allRed('三车道八码投注');
+                else if (exact(8)>0) allReview('八码投注');
+                if (active>=9) allRed('九车道及以上投注');
+                else if (active===8) allReview('八车道投注');
+                const limits = [7,6,5,4,3,3,2];
+                for(let k=2;k<=7;k++) if(exact(k)>limits[k-1]) allRed('多车道超码投注');
+                if (['7,7,6','7,7,5','7,6,6,6'].includes(shape)) allRed('多车道超码投注');
+                if (['5,4,3,2','7,6,5,4,3,2,1'].includes(shape)) allReview('多车道投注');
+                // Mẫu hỗn hợp chưa xác nhận: cảnh báo cam thay vì tự kết luận đỏ.
+                if (!symbols.size && !['7,1','6,5,3','7,6,6','4,3,2,1','8,7,7'].includes(shape)
+                    && new Set(counts.filter(Boolean)).size>1 && active+Math.max(...counts)>8) allReview('多车道投注');
             }
         });
         // Cảnh báo cam, ưu tiên đỏ nếu trùng.
